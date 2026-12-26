@@ -75,6 +75,20 @@ class UnitTestCSVInventory(unittest.TestCase):
     # Last entry is present and null column respected.
     self.assertEqual(result['device_b'].ccc, 'CC')
 
+  def testParseDevicesFromCsvWithoutOptionalColumns(self):
+    devices = self.inv._ParseDevicesFromCsv(
+        StringIO('# inventory\n device \n\n router_a \nrouter_b\n')
+    )
+    self.assertEqual(['router_a', 'router_b'], list(devices))
+    self.assertEqual((), devices['router_a']._fields)
+    self.assertEqual({}, self.inv._ParseDevicesFromCsv(StringIO('device\n')))
+
+  def testParseDevicesFromCsvWithAttributeButNoFlags(self):
+    devices = self.inv._ParseDevicesFromCsv(
+        StringIO('device,vendor\nrouter_a,cisco\n')
+    )
+    self.assertEqual('cisco', devices['router_a'].vendor)
+
   def testParseDevicesFromCsvFail(self):
     """Tests parsing invalid CSV data."""
 
