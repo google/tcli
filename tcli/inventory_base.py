@@ -216,6 +216,9 @@ class Inventory(object):
 
   def __copy__(self) -> 'Inventory':
     """Returns a shallow copy of the inventory with independent filters."""
+    # The loader may replace _devices when it publishes the inventory. Wait
+    # before copying so the copy retains the published mapping.
+    self._loaded.wait()
     inv_copy = type(self).__new__(type(self))
     inv_copy.__dict__.update(self.__dict__)
     inv_copy._getter_lock = threading.RLock()
