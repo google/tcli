@@ -15,9 +15,12 @@
 """Unit tests for the inventory_base module."""
 
 import collections
+import copy
+import threading
 import unittest
 from unittest import mock
 
+from absl.testing import flagsaver
 from tcli import inventory_base
 
 
@@ -332,6 +335,44 @@ class InventoryBaseTest(unittest.TestCase):
       mock_fetch.assert_not_called()
       self.assertEqual(['device01'], batch_inv.device_list)
       mock_fetch.assert_called_once()
+
+
+class InventoryCopyTest(unittest.TestCase):
+
+  @flagsaver.flagsaver
+  def testCopyWhileInventoryIsLoading(self):
+    inventory_base.FLAGS([__file__])
+    finish_load = threading.Event()
+    device = collections.namedtuple('Device', ('vendor',))('cisco')
+
+    def fetch(inv):
+      if finish_load.wait(5):
+        inv._devices = {'router_a': device}
+
+    with mock.patch.object(inventory_base.Inventory, '_FetchDevices', fetch):
+      inventory = inventory_base.Inventory()
+      wait_until_loaded = inventory._loaded.wait
+
+      def finish_and_wait():
+        finish_load.set()
+        self.assertTrue(wait_until_loaded(5))
+
+      try:
+        with mock.patch.object(inventory._loaded, 'wait', finish_and_wait):
+          inventory_copy = copy.copy(inventory)
+      finally:
+        finish_and_wait()
+
+    self.assertEqual({'router_a': device}, inventory.devices)
+    self.assertEqual(inventory.devices, inventory_copy.devices)
+
+  @flagsaver.flagsaver
+  def testCopyOfBatchInventoryDoesNotLoadDevices(self):
+    inventory_base.FLAGS([__file__])
+    with mock.patch.object(inventory_base.Inventory, '_FetchDevices') as fetch:
+      inventory = inventory_base.Inventory(batch=True)
+      copy.copy(inventory)
+      fetch.assert_not_called()
 
 
 class AttributeFilterTest(unittest.TestCase):
